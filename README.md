@@ -125,8 +125,9 @@ and a single review surface without a build-system migration.
 3. Rewrite `.github/projects.json`, `.github/labeler.yml`, and the PR template's
    project list.
 4. Create the labels the labeler references (it does not create them).
-5. Set the `MIRROR_PAT` secret if you use subtree mirroring — otherwise delete
-   `.github/workflows/mirror-upstream.yml` and the subtree tasks in `mise.toml`.
+5. For subtree mirroring: add `"mirror"` to a project's `modes` and set the
+   `MIRROR_PAT` secret. Not using it? Delete `.github/workflows/mirror-upstream.yml`
+   and the subtree tasks in `mise.toml`.
 6. Require the `ci-required` check in branch protection (not the per-project jobs —
    those are skipped when a project is untouched, and a skipped required check
    blocks merges forever).

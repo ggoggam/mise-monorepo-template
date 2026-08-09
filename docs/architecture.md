@@ -136,7 +136,12 @@ dead path; drop it and keep only `~/.cargo`.
 
 ## 4. Subtree mirrors
 
-Each project lives in a subdirectory and is mirrored to a standalone repo:
+Opt a project in by adding `"mirror"` to its `modes` in the catalog. The example
+projects are not opted in — they have no upstream repos — so the workflow selects
+nothing out of the box.
+
+Once opted in, each project lives in a subdirectory and is mirrored to a standalone
+repo:
 
 ```sh
 mise run remotes                        # add a git remote per mirrored project

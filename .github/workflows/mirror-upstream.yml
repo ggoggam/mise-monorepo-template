@@ -4,9 +4,11 @@ name: Mirror to Upstream Repos
 # so consumers can clone just the project while development happens in one place.
 # Only projects whose files changed on this push are mirrored.
 #
-# Requires a PAT with `Contents: Write` on every upstream repo, stored as the
-# MIRROR_PAT repository secret. Delete this workflow if you do not split projects
-# out into their own repos.
+# A project opts in by listing "mirror" in its `modes` in .github/projects.json.
+# The example projects do NOT — they have no upstream repos — so this workflow
+# selects nothing until you opt a real project in. That also needs a PAT with
+# `Contents: Write` on every upstream repo, stored as the MIRROR_PAT secret.
+# Delete this workflow if you never split projects out into their own repos.
 
 on:
   workflow_dispatch:
@@ -61,6 +63,13 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
+
+          # Without this the push fails as an opaque git auth error.
+          if [ -z "$PAT" ]; then
+            echo "::error::MIRROR_PAT is not set. Add a PAT with Contents: Write on ${OWNER}/${REPO}, or drop \"mirror\" from this project's modes in .github/projects.json."
+            exit 1
+          fi
+
           git remote add "$REPO" "https://x-access-token:${PAT}@github.com/${OWNER}/${REPO}.git"
           # Fetch downstream history so `subtree split` can resolve git-subtree-split
           # footers and graft onto the downstream head instead of rewriting it.
