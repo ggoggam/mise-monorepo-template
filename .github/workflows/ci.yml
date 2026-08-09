@@ -75,9 +75,10 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJson(needs.changes.outputs.pre_commit_matrix) }}
-    defaults:
-      run:
-        working-directory: ${{ matrix.working-directory }}
+    # No working-directory: every step runs at the repo root and addresses the
+    # project through mise's monorepo selector instead. That keeps workspace-based
+    # projects working — pnpm and uv resolve against a lockfile at the root — while
+    # mise still runs each task in its own config root.
     steps:
       - uses: actions/checkout@v6
 
@@ -94,7 +95,6 @@ jobs:
       # reuses the preinstalled binary, which then rejects the config.
       - name: Resolve mise version from root mise.toml
         id: mise_version
-        working-directory: ${{ github.workspace }}
         run: |
           v=$(sed -n 's/^min_version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' mise.toml)
           test -n "$v" || { echo "::error::could not parse min_version from mise.toml"; exit 1; }
@@ -106,19 +106,20 @@ jobs:
       - uses: jdx/mise-action@v3
         with:
           version: ${{ steps.mise_version.outputs.version }}
-          working_directory: ${{ matrix.working-directory }}
+          working_directory: ${{ matrix.path }}
 
       - uses: actions/cache@v4
         with:
           path: ${{ matrix.cache-paths }}
-          key: ${{ matrix.project }}-pre-commit-${{ runner.os }}-${{ steps.osver.outputs.id }}-${{ hashFiles(format('{0}/.pre-commit-config.yaml', matrix.working-directory), matrix.lockfile) }}
+          key: ${{ matrix.project }}-pre-commit-${{ runner.os }}-${{ steps.osver.outputs.id }}-${{ hashFiles(format('{0}/.pre-commit-config.yaml', matrix.path), matrix.lockfile) }}
           restore-keys: |
             ${{ matrix.project }}-pre-commit-${{ runner.os }}-${{ steps.osver.outputs.id }}-
 
-      # Fails on any hook that reformats a file, printing the diff. Fix locally with
-      # `mise run pre-commit` (or install the hooks: `prek install`).
+      # `//<path>:<task>` runs the task in that project's config root, from anywhere.
+      # Fails on any hook that reformats a file, printing the diff. Reproduce locally
+      # with the identical command (or install the hooks: `prek install`).
       - name: Run pre-commit checks
-        run: mise run pre-commit
+        run: mise run "//${{ matrix.path }}:pre-commit"
 
   test:
     name: test (${{ matrix.project }})
@@ -132,9 +133,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJson(needs.changes.outputs.test_matrix) }}
-    defaults:
-      run:
-        working-directory: ${{ matrix.working-directory }}
+    # See the pre_commit job: no working-directory, the selector addresses the project.
     steps:
       - uses: actions/checkout@v6
 
@@ -144,7 +143,6 @@ jobs:
 
       - name: Resolve mise version from root mise.toml
         id: mise_version
-        working-directory: ${{ github.workspace }}
         run: |
           v=$(sed -n 's/^min_version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' mise.toml)
           test -n "$v" || { echo "::error::could not parse min_version from mise.toml"; exit 1; }
@@ -153,7 +151,7 @@ jobs:
       - uses: jdx/mise-action@v3
         with:
           version: ${{ steps.mise_version.outputs.version }}
-          working_directory: ${{ matrix.working-directory }}
+          working_directory: ${{ matrix.path }}
 
       - uses: actions/cache@v4
         with:
@@ -163,7 +161,7 @@ jobs:
             ${{ matrix.project }}-test-${{ runner.os }}-${{ steps.osver.outputs.id }}-
 
       - name: Test
-        run: mise run test
+        run: mise run "//${{ matrix.path }}:test"
 
   # Branch protection cannot require a job that is skipped when its project did not
   # change — a skipped required check blocks the merge forever. Require THIS job

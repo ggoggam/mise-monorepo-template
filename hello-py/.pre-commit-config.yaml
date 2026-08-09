@@ -1,0 +1,31 @@
+# Run by `mise run pre-commit` (which invokes prek, a fast pre-commit runner).
+# Install the git hook once with: prek install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+
+  # Language hooks call mise tasks rather than uv directly, so the hook and CI run
+  # the identical command against the mise-pinned python.
+  - repo: local
+    hooks:
+      - id: ruff-format
+        name: ruff format
+        entry: mise run fmt
+        language: system
+        pass_filenames: false
+        types: [python]
+
+      - id: ruff-check
+        name: ruff check
+        entry: mise run lint
+        language: system
+        pass_filenames: false
+        types: [python]

@@ -1,0 +1,19 @@
+# Loaded only when MISE_ENV=ci, which .github/workflows/ci.yml sets. Never loaded
+# on a developer machine, so nothing here slows down or constrains local work.
+#
+# Add a [tools] table here for anything only a runner needs — a coverage uploader,
+# a deploy CLI — so developers never install it. Today this layer carries only
+# environment policy.
+
+[env]
+# A runner must build exactly what the lockfile describes. UV_LOCKED makes uv assert
+# that uv.lock is already current and fail if syncing would change it, so a
+# pyproject.toml edit committed without its lock update surfaces as a red build
+# instead of CI testing a dependency set that exists on no other machine.
+#
+# Not UV_FROZEN: that only means "do not update the lock", and uv will happily sync a
+# stale one — the failure this is meant to catch passes silently.
+UV_LOCKED = "1"
+# Never fetch a python behind mise's back. Combined with UV_PYTHON_PREFERENCE in
+# mise.toml, the interpreter under test is exactly the one mise.lock pins.
+UV_PYTHON_DOWNLOADS = "never"

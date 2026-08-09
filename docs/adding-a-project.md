@@ -2,6 +2,10 @@
 
 Say you are adding `notes-api`, a Python service.
 
+This walks through a project that owns its dependencies. If it should instead join
+the uv or pnpm workspace and share the lockfile at the repo root, read
+[workspaces.md](workspaces.md) first — steps 1, 4, and 5 differ.
+
 ## 1. Create the directory and its mise config
 
 ```sh
@@ -37,9 +41,13 @@ description = "Run pre-commit checks via prek"
 run = "prek run --show-diff-on-failure --color=always --all-files --hook-stage=manual"
 ```
 
-The task **names** are the contract. CI runs `mise run pre-commit` and
-`mise run test`; `mise run //...:check` fans out across projects. Implement them
-however the language wants, but keep the names.
+The task **names** are the contract. CI runs `mise run "//notes-api:pre-commit"` and
+`mise run "//notes-api:test"`, and `mise run //...:check` fans out across every
+project. Implement them however the language wants, but keep the names.
+
+Note this example owns its own `uv.lock`, unlike `hello-py`, which shares the one at
+the repo root. Both are supported; [workspaces.md](workspaces.md) explains when to
+prefer which.
 
 ## 2. Register it as a config root
 
@@ -47,7 +55,7 @@ In the root `mise.toml`:
 
 ```toml
 [monorepo]
-config_roots = ["hello-go", "hello-rust", "notes-api"]
+config_roots = ["hello-go", "hello-py", "hello-rust", "hello-web", "notes-api"]
 ```
 
 ## 3. Add its pre-commit config
@@ -76,6 +84,8 @@ mise-pinned toolchain.
 
 - `lockfile` must be a file that actually exists — it is hashed into the cache key.
   A missing path silently produces an empty hash and a cache that never invalidates.
+- If the lockfile lives outside the project (a workspace root), it must also appear
+  in `extraPaths`, or CI will never run when it changes. `check:catalog` enforces this.
 - Drop `"mirror"` from `modes` if the project has no standalone upstream repo.
 - Add `"runner": "macos-latest"` if it needs a specific runner.
 
@@ -151,10 +161,11 @@ consumers. Options, in increasing order of effort:
 1. **Publish it.** Version the shared library as a real package; consumers pick it
    up through their own lockfile, and lockfile changes trigger their CI normally.
    This is the option that stays honest as the repo grows.
-2. **Make consumers watch it.** Not supported by `projects.json` today — the matrix
-   action matches only a project's own `path`. Adding an `extraPaths` field to the
-   catalog and OR-ing it into the `project_changed` filter is a ~3-line change to
-   `.github/actions/project-matrix/action.yml`.
+2. **Make consumers watch it.** List the shared directory in each consumer's
+   `extraPaths` and a change to it selects them exactly as a change inside their own
+   directory would. This is what the workspace members do with the root lockfile. It
+   scales to a handful of consumers; past that, the list becomes the thing that goes
+   stale.
 3. **Reach for a real build graph.** If shared code is the norm rather than the
    exception, this template is the wrong shape. See the "Why not Bazel" section in
    the README for where the line sits.

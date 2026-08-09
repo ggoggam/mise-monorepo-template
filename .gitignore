@@ -6,3 +6,8 @@ mise.local.toml
 */mise.local.toml
 mise.local.lock
 */mise.local.lock
+
+# Workspace installs live at the repo root: pnpm links members into a root
+# node_modules, and uv syncs every member into one root .venv.
+node_modules/
+.venv/

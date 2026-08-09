@@ -9,7 +9,10 @@
 <!-- Check every project touched by this PR. Keep the list in sync with .github/projects.json. -->
 
 - [ ] `hello-go/`
+- [ ] `hello-py/` (uv workspace member)
 - [ ] `hello-rust/`
+- [ ] `hello-web/` (pnpm workspace member)
+- [ ] Workspace roots (`uv.lock`, `pnpm-lock.yaml`, and their manifests)
 - [ ] Repository tooling or GitHub Actions
 - [ ] Documentation only
 
@@ -23,7 +26,7 @@
 - [ ] Not applicable
 
 ```sh
-
+mise run //...:check
 ```
 
 ## Risk

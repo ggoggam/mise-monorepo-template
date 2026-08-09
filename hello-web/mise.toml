@@ -1,0 +1,65 @@
+# hello-web project config. Registered as a config_root in the workspace-root
+# mise.toml, which this file inherits.
+#
+# Dependencies are NOT resolved here: hello-web is a member of the pnpm workspace
+# declared in the repo root's pnpm-workspace.yaml, and the single pnpm-lock.yaml
+# lives next to it. `pnpm` finds that root by walking up, so the tasks below run
+# from this directory and still install against the root lock.
+
+[tools]
+# Both node and pnpm, not just pnpm: vitest, tsc, eslint and prettier are all
+# node-shebang binaries, so `pnpm run test` hands off to `node`. With no node
+# pinned in scope, mise's shim has no version to resolve and every task dies with
+# "No version is set for shim: node".
+node = "lts"
+pnpm = "latest"
+
+[tasks.install]
+description = "Install workspace dependencies"
+# Not `--frozen-lockfile` here: locally, adding a dependency should be allowed to
+# update the lock. CI sets that through mise.ci.toml instead, so a runner can never
+# quietly resolve something the lockfile does not describe.
+run = "pnpm install"
+# Both sides of this live partly outside the project: the lock is at the workspace
+# root, and so is pnpm's install state — members get a node_modules of symlinks into
+# the root store. Point mise at the real paths or it re-runs the install every time.
+sources = ["package.json", "../pnpm-lock.yaml", "../pnpm-workspace.yaml"]
+outputs = ["../node_modules/.modules.yaml"]
+
+[tasks.build]
+description = "Type-check and build"
+depends = ["install"]
+run = "pnpm run build"
+
+[tasks.test]
+description = "Run the test suite"
+depends = ["install"]
+run = "pnpm run test"
+
+[tasks.typecheck]
+description = "Type-check without emitting"
+depends = ["install"]
+run = "pnpm run typecheck"
+
+[tasks.lint]
+description = "Run eslint"
+depends = ["install"]
+run = "pnpm run lint"
+
+[tasks.fmt]
+description = "Format with prettier"
+depends = ["install"]
+run = "pnpm run fmt"
+
+[tasks."fmt:check"]
+description = "Check formatting with prettier"
+depends = ["install"]
+run = "pnpm run fmt:check"
+
+[tasks.check]
+description = "Full check suite"
+depends = ["fmt:check", "lint", "typecheck", "test"]
+
+[tasks."pre-commit"]
+description = "Run pre-commit checks via prek"
+run = "prek run --show-diff-on-failure --color=always --all-files --hook-stage=manual"

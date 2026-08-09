@@ -1,0 +1,26 @@
+# Developer-only layer. Loaded when MISE_ENV=dev, which nothing sets for you:
+#
+#   export MISE_ENV=dev        # in your shell profile, or per-shell when you want it
+#
+# Skipping it costs nothing — every build, test and lint task works without this
+# file. It exists so conveniences that only help a human never end up on a CI runner:
+# .github/workflows/ci.yml pins MISE_ENV=ci, so this layer cannot load there.
+#
+# Unlike mise.local.toml (gitignored, per-machine), this is committed — it is the
+# team's shared idea of a good local setup.
+
+[tools]
+# Generic file watcher, used by the `watch` task below. Every project's test runner
+# has its own watch mode; this drives the ones that do not (go test, cargo test).
+watchexec = "latest"
+
+[tasks.watch]
+description = "Re-run a project's tests on every file change. Usage: mise run watch -- hello-go"
+run = '''
+project="${1:-}"
+if [ -z "$project" ]; then
+  echo "usage: mise run watch -- <project>" >&2
+  exit 2
+fi
+watchexec --project-origin . --watch "$project" --restart -- mise run "//${project}:test"
+'''

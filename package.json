@@ -1,0 +1,9 @@
+{
+  "name": "monorepo-root",
+  "private": true,
+  "description": "pnpm workspace root. Holds no source of its own; it exists so members share one lockfile.",
+  "packageManager": "pnpm@11.20.0",
+  "engines": {
+    "node": ">=22"
+  }
+}
