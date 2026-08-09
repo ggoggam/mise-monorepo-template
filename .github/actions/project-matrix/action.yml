@@ -1,0 +1,136 @@
+name: Project matrix
+description: Build a project matrix from .github/projects.json and the changed files in this event.
+
+# Reads the project catalog, intersects it with the files this event touched, and
+# emits one strategy.matrix.include array per requested mode. A project appears in
+# a mode's matrix only when (a) it lists that mode in `modes` and (b) at least one
+# changed path is inside its directory. workflow_dispatch selects everything.
+
+inputs:
+  mode:
+    description: Workflow mode to select from each project's modes list.
+    required: false
+  modes:
+    description: Comma-separated workflow modes to select from each project's modes list.
+    required: false
+  catalog:
+    description: Path to the project catalog.
+    required: false
+    default: .github/projects.json
+
+outputs:
+  matrix:
+    description: JSON array for strategy.matrix.include when using mode.
+    value: ${{ steps.matrix.outputs.matrix }}
+  pre_commit_matrix:
+    description: JSON array for pre-commit strategy.matrix.include.
+    value: ${{ steps.matrix.outputs.pre_commit_matrix }}
+  test_matrix:
+    description: JSON array for test strategy.matrix.include.
+    value: ${{ steps.matrix.outputs.test_matrix }}
+  mirror_matrix:
+    description: JSON array for mirror strategy.matrix.include.
+    value: ${{ steps.matrix.outputs.mirror_matrix }}
+  matrices:
+    description: JSON object mapping each requested mode to its strategy.matrix.include array.
+    value: ${{ steps.matrix.outputs.matrices }}
+
+runs:
+  using: composite
+  steps:
+    - id: matrix
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        MODES: ${{ inputs.modes }}
+        CATALOG: ${{ inputs.catalog }}
+        EVENT_NAME: ${{ github.event_name }}
+        EVENT_PATH: ${{ github.event_path }}
+      run: |
+        set -euo pipefail
+
+        requested_modes="$MODES"
+        if [ -z "$requested_modes" ]; then
+          requested_modes="$MODE"
+        fi
+
+        if [ -z "$requested_modes" ]; then
+          echo "Either mode or modes must be provided." >&2
+          exit 1
+        fi
+
+        catalog_path="$GITHUB_WORKSPACE/$CATALOG"
+        changed_files="$RUNNER_TEMP/project-matrix-changed-files.txt"
+        include_all=false
+
+        if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+          include_all=true
+          : > "$changed_files"
+        elif [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "pull_request_target" ]; then
+          base_sha="$(jq -r '.pull_request.base.sha' "$EVENT_PATH")"
+          head_sha="$(jq -r '.pull_request.head.sha' "$EVENT_PATH")"
+          git diff --name-only "$base_sha" "$head_sha" > "$changed_files"
+        else
+          before_sha="$(jq -r '.before // empty' "$EVENT_PATH")"
+          head_sha="$(jq -r '.after // .head_commit.id // empty' "$EVENT_PATH")"
+
+          if [ -z "$head_sha" ]; then
+            head_sha="$(git rev-parse HEAD)"
+          fi
+
+          # A branch's first push reports an all-zero `before`; there is no diff
+          # base, so treat every tracked file as changed.
+          if [ -z "$before_sha" ] || [[ "$before_sha" =~ ^0+$ ]]; then
+            git ls-tree -r --name-only "$head_sha" > "$changed_files"
+          else
+            git diff --name-only "$before_sha" "$head_sha" > "$changed_files"
+          fi
+        fi
+
+        matrices="$(
+          jq -c \
+            --arg modes "$requested_modes" \
+            --argjson include_all "$include_all" \
+            --rawfile files "$changed_files" \
+            '
+              def requested_modes:
+                $modes
+                | split(",")
+                | map(gsub("^\\s+|\\s+$"; ""))
+                | map(select(length > 0));
+
+              def changed_paths:
+                $files | split("\n") | map(select(length > 0));
+
+              def project_changed($project):
+                any(changed_paths[]; . == $project.path or startswith($project.path + "/"));
+
+              def matrix_for($mode):
+                map(select((.modes // []) | index($mode)))
+                | map(select($include_all or project_changed(.)))
+                | map({
+                    project,
+                    repo,
+                    path,
+                    "working-directory": .path,
+                    lockfile: (.lockfile // ""),
+                    runner: (.runner // ""),
+                    "cache-paths": ((.cachePaths[$mode] // []) | join("\n"))
+                  });
+
+              . as $projects
+              | requested_modes as $requested
+              | reduce $requested[] as $mode ({}; .[$mode] = ($projects | matrix_for($mode)))
+            ' "$catalog_path"
+        )"
+
+        matrix="$(jq -c --arg mode "$MODE" '.[$mode] // []' <<< "$matrices")"
+        pre_commit_matrix="$(jq -c '.["pre-commit"] // []' <<< "$matrices")"
+        test_matrix="$(jq -c '.test // []' <<< "$matrices")"
+        mirror_matrix="$(jq -c '.mirror // []' <<< "$matrices")"
+
+        echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+        echo "pre_commit_matrix=$pre_commit_matrix" >> "$GITHUB_OUTPUT"
+        echo "test_matrix=$test_matrix" >> "$GITHUB_OUTPUT"
+        echo "mirror_matrix=$mirror_matrix" >> "$GITHUB_OUTPUT"
+        echo "matrices=$matrices" >> "$GITHUB_OUTPUT"

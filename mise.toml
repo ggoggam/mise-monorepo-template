@@ -1,0 +1,125 @@
+min_version = "2026.6.14"
+
+# Marks this directory as the monorepo root. Every project listed in
+# [monorepo].config_roots gets its own mise config that inherits this one, so a
+# task run anywhere under the repo resolves the right toolchain for that project
+# without a global "install everything" step.
+monorepo_root = true
+
+[monorepo]
+# Register each project directory here. A directory with a mise.toml that is NOT
+# listed is just an ordinary nested config — it will not participate in
+# `mise run //...` or inherit this file's settings the same way.
+config_roots = ["hello-go", "hello-rust"]
+
+[settings]
+# Pin exact tool versions (and per-platform download URLs/checksums) in mise.lock
+# files next to each mise.toml. jdx/mise-action hashes **/mise*.lock into its
+# tool-cache key and runs `mise install --locked` when a lock exists, so CI caches
+# invalidate exactly when locked versions change. Locks are committed; refresh with:
+#   mise lock -p linux-x64,macos-arm64
+# NOTE: --locked fails for a tool with no lock entry for the runner's platform, and
+# this root config is in scope for every project job — keep the root lock AND every
+# project lock complete for all platforms you build on.
+lockfile = true
+
+# Only tools EVERY project uses belong here. This table is in scope for every
+# config_root, so anything listed is installed by every CI job. Here that is prek
+# (each project's `pre-commit` task runs it) and jq (the subtree tasks below read
+# the project catalog with it). Project-specific toolchains live in the project
+# that needs them, so each CI job installs only its own set and not the union:
+#   go   -> hello-go/mise.toml
+#   rust -> hello-rust/mise.toml
+#
+# Tools only a CI runner needs (a JDK, ruby, a node for a build step) belong in
+# <project>/mise.ci.toml, which mise loads only when MISE_ENV=ci — the CI workflow
+# sets that — so they stay out of local installs and production image builds.
+# Local-only tools go in mise.local.toml / <project>/mise.local.toml (gitignored;
+# mise loads *.local.toml unconditionally, even under MISE_ENV=ci, so committing
+# one would drag your local tooling into CI).
+[tools]
+prek = "latest"
+jq = "latest"
+
+[vars]
+# GitHub account or org that owns the per-project upstream repos.
+owner = "your-github-username"
+catalog = ".github/projects.json"
+
+# ── Project catalog ───────────────────────────────────────────────────────────
+# .github/projects.json is the single source of truth for which projects exist,
+# which CI modes each opts into, and what to cache. The tasks below read it too,
+# so adding a project means editing one file.
+
+[tasks."pre-commit"]
+description = "Run the repo-tooling pre-commit hooks (workflows, catalog, docs)"
+# --config pins prek to THIS config. Without it, prek discovers the whole workspace
+# and runs every project's hooks too — which would fail in the CI tooling job, where
+# no project toolchain is installed. Use `mise run //...:pre-commit` for all projects.
+run = "prek run --config .pre-commit-config.yaml --show-diff-on-failure --color=always --all-files --hook-stage=manual"
+
+[tasks."check:catalog"]
+description = "Verify projects.json agrees with the filesystem, labeler, and config_roots"
+run = ".github/scripts/check-catalog.sh"
+
+[tasks.projects]
+description = "List every project in the catalog"
+run = 'jq -r ".[] | \"\(.project)\t\(.path)\t\(.modes | join(\",\"))\"" {{vars.catalog}} | column -t'
+
+# ── Subtree mirroring ─────────────────────────────────────────────────────────
+# Each project lives in a subdirectory here and is mirrored to its own upstream
+# repo with `git subtree`. That keeps a single review surface and a single CI
+# config, while each project still has a standalone repo for consumers.
+
+[tasks.remotes]
+description = "Add a git remote for every mirrored project (idempotent)"
+run = '''
+for p in $(jq -r '.[] | select((.modes // []) | index("mirror")) | .repo' {{vars.catalog}}); do
+  url="git@github.com:{{vars.owner}}/$p.git"
+  if git remote get-url "$p" >/dev/null 2>&1; then
+    git remote set-url "$p" "$url"
+  else
+    git remote add "$p" "$url"
+  fi
+  echo "$p -> $url"
+done
+'''
+
+[tasks.pull]
+description = "Pull an upstream project into the monorepo. Usage: mise run pull -- PROJECT=hello-go"
+run = "git subtree pull --prefix=$PROJECT $PROJECT main --squash"
+
+[tasks.push]
+description = "Push monorepo changes for a project back to its upstream. Usage: mise run push -- PROJECT=hello-go"
+run = "git subtree push --prefix=$PROJECT $PROJECT main"
+
+[tasks."pull:all"]
+description = "Pull every mirrored project from its upstream"
+run = '''
+for p in $(jq -r '.[] | select((.modes // []) | index("mirror")) | .path' {{vars.catalog}}); do
+  echo "==> Pulling $p"
+  git subtree pull --prefix="$p" "$p" main --squash
+done
+'''
+
+[tasks."push:all"]
+description = "Push every mirrored project to its upstream"
+run = '''
+for p in $(jq -r '.[] | select((.modes // []) | index("mirror")) | .path' {{vars.catalog}}); do
+  echo "==> Pushing $p"
+  git subtree push --prefix="$p" "$p" main
+done
+'''
+
+# ── Fan-out ───────────────────────────────────────────────────────────────────
+# `mise run //...:test` runs the `test` task of every config_root that defines
+# one, in parallel, skipping the projects that do not. These aliases just make
+# the common cases typeable.
+
+[tasks."all:test"]
+description = "Run every project's test task"
+run = "mise run //...:test"
+
+[tasks."all:pre-commit"]
+description = "Run every project's pre-commit task"
+run = "mise run //...:pre-commit"

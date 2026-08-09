@@ -1,0 +1,29 @@
+[
+  {
+    "project": "hello-go",
+    "path": "hello-go",
+    "repo": "hello-go",
+    "lockfile": "hello-go/go.mod",
+    "modes": ["pre-commit", "test", "mirror"],
+    "cachePaths": {
+      "pre-commit": ["~/.cache/prek", "~/go/pkg/mod", "~/.cache/go-build"],
+      "test": ["~/go/pkg/mod", "~/.cache/go-build"]
+    }
+  },
+  {
+    "project": "hello-rust",
+    "path": "hello-rust",
+    "repo": "hello-rust",
+    "lockfile": "hello-rust/Cargo.lock",
+    "modes": ["pre-commit", "test", "mirror"],
+    "cachePaths": {
+      "pre-commit": [
+        "~/.cache/prek",
+        "~/.cargo/registry",
+        "~/.cargo/git",
+        "hello-rust/target"
+      ],
+      "test": ["~/.cargo/registry", "~/.cargo/git", "hello-rust/target"]
+    }
+  }
+]

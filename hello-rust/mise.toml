@@ -1,0 +1,48 @@
+# hello-rust project config. Registered as a config_root in the workspace-root
+# mise.toml, which this file inherits. Rust is pinned here, not at the root — no
+# sibling project needs cargo, and the root [tools] table is in scope for every
+# project's CI job.
+
+[tools]
+rust = "latest"
+
+[tasks.build]
+description = "Build the crate (debug)"
+run = "cargo build"
+sources = ["Cargo.toml", "src/**/*.rs"]
+
+[tasks."build:release"]
+description = "Build the crate (release)"
+run = "cargo build --release"
+sources = ["Cargo.toml", "src/**/*.rs"]
+
+[tasks.run]
+description = "Run the program"
+run = "cargo run"
+
+[tasks.test]
+description = "Run the test suite"
+env = { RUST_BACKTRACE = "1" }
+run = "cargo test"
+
+[tasks.lint]
+description = "Run clippy, denying warnings"
+run = "cargo clippy --all-targets -- -D warnings"
+
+[tasks.fmt]
+description = "Format all Rust code"
+run = "cargo fmt --all"
+
+[tasks."fmt:check"]
+description = "Check Rust formatting"
+run = "cargo fmt --all --check"
+
+[tasks.check]
+description = "Full check suite"
+depends = ["fmt:check", "lint", "test"]
+
+# Same task name as every other project — the CI workflow calls `mise run
+# pre-commit` in whichever project changed.
+[tasks."pre-commit"]
+description = "Run pre-commit checks via prek"
+run = "prek run --show-diff-on-failure --color=always --all-files --hook-stage=manual"

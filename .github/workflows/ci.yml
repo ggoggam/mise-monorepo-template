@@ -1,0 +1,198 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# Makes mise also load each project's mise.ci.toml — CI-runner-only tools (a JDK,
+# ruby, a node needed by a build step) that should not be installed locally or
+# baked into production images.
+env:
+  MISE_ENV: ci
+
+jobs:
+  # One cheap job resolves which projects this event touched. Everything below is a
+  # matrix over its output, so an untouched project costs nothing.
+  changes:
+    name: detect changes
+    runs-on: ubuntu-latest
+    outputs:
+      pre_commit_matrix: ${{ steps.projects.outputs.pre_commit_matrix }}
+      test_matrix: ${{ steps.projects.outputs.test_matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The matrix action diffs two commits, so it needs real history.
+          fetch-depth: 0
+
+      - uses: ./.github/actions/project-matrix
+        id: projects
+        with:
+          modes: pre-commit,test
+
+  # The repo's own tooling — workflow YAML, the catalog, the root config — belongs
+  # to no project, so it gets one unconditional job rather than a matrix entry.
+  # Cheap: no project toolchain, just prek and jq from the root config.
+  tooling:
+    name: tooling
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Resolve mise version from root mise.toml
+        id: mise_version
+        run: |
+          v=$(sed -n 's/^min_version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' mise.toml)
+          test -n "$v" || { echo "::error::could not parse min_version from mise.toml"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - uses: jdx/mise-action@v3
+        with:
+          version: ${{ steps.mise_version.outputs.version }}
+
+      - name: Run repo-tooling checks
+        run: mise run pre-commit
+
+  pre_commit:
+    name: pre-commit (${{ matrix.project }})
+    needs: changes
+    if: needs.changes.outputs.pre_commit_matrix != '[]'
+    # matrix.runner (from projects.json) pins a project to a specific runner —
+    # e.g. macos-latest for an iOS build. Empty falls through to ubuntu-latest.
+    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
+    concurrency:
+      group: pre-commit-${{ matrix.project }}-${{ github.ref }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.changes.outputs.pre_commit_matrix) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.working-directory }}
+    steps:
+      - uses: actions/checkout@v6
+
+      # Cached build artifacts link against system libraries, so a cache built on
+      # one Ubuntu release is poison on another — runner.os alone cannot tell them
+      # apart. Include the OS release in every cache key.
+      - name: Compute OS release for cache key
+        id: osver
+        run: echo "id=$(. /etc/os-release && echo "${ID}${VERSION_ID}")" >> "$GITHUB_OUTPUT"
+
+      # Read min_version from the root config and pin mise-action to it: one source
+      # of truth (bump mise.toml only), and CI runs the exact declared floor. Also
+      # guards against a runner image that preinstalls an older mise — mise-action
+      # reuses the preinstalled binary, which then rejects the config.
+      - name: Resolve mise version from root mise.toml
+        id: mise_version
+        working-directory: ${{ github.workspace }}
+        run: |
+          v=$(sed -n 's/^min_version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' mise.toml)
+          test -n "$v" || { echo "::error::could not parse min_version from mise.toml"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      # working_directory scopes the install to this project: mise installs the root
+      # [tools] plus this project's, and nothing from its siblings. mise-action's own
+      # cache keys off **/mise*.lock, so committed locks make it exact.
+      - uses: jdx/mise-action@v3
+        with:
+          version: ${{ steps.mise_version.outputs.version }}
+          working_directory: ${{ matrix.working-directory }}
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ matrix.cache-paths }}
+          key: ${{ matrix.project }}-pre-commit-${{ runner.os }}-${{ steps.osver.outputs.id }}-${{ hashFiles(format('{0}/.pre-commit-config.yaml', matrix.working-directory), matrix.lockfile) }}
+          restore-keys: |
+            ${{ matrix.project }}-pre-commit-${{ runner.os }}-${{ steps.osver.outputs.id }}-
+
+      # Fails on any hook that reformats a file, printing the diff. Fix locally with
+      # `mise run pre-commit` (or install the hooks: `prek install`).
+      - name: Run pre-commit checks
+        run: mise run pre-commit
+
+  test:
+    name: test (${{ matrix.project }})
+    needs: changes
+    if: needs.changes.outputs.test_matrix != '[]'
+    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
+    concurrency:
+      group: test-${{ matrix.project }}-${{ github.ref }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.changes.outputs.test_matrix) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.working-directory }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Compute OS release for cache key
+        id: osver
+        run: echo "id=$(. /etc/os-release && echo "${ID}${VERSION_ID}")" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve mise version from root mise.toml
+        id: mise_version
+        working-directory: ${{ github.workspace }}
+        run: |
+          v=$(sed -n 's/^min_version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' mise.toml)
+          test -n "$v" || { echo "::error::could not parse min_version from mise.toml"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - uses: jdx/mise-action@v3
+        with:
+          version: ${{ steps.mise_version.outputs.version }}
+          working_directory: ${{ matrix.working-directory }}
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ matrix.cache-paths }}
+          key: ${{ matrix.project }}-test-${{ runner.os }}-${{ steps.osver.outputs.id }}-${{ hashFiles(matrix.lockfile) }}
+          restore-keys: |
+            ${{ matrix.project }}-test-${{ runner.os }}-${{ steps.osver.outputs.id }}-
+
+      - name: Test
+        run: mise run test
+
+  # Branch protection cannot require a job that is skipped when its project did not
+  # change — a skipped required check blocks the merge forever. Require THIS job
+  # instead: it always runs, and passes when every upstream job either succeeded or
+  # was legitimately skipped.
+  ci-required:
+    name: ci-required
+    needs:
+      - changes
+      - tooling
+      - pre_commit
+      - test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required jobs
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          TOOLING_RESULT: ${{ needs.tooling.result }}
+          PRE_COMMIT_RESULT: ${{ needs.pre_commit.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          set -euo pipefail
+
+          for result in "$CHANGES_RESULT" "$TOOLING_RESULT" "$PRE_COMMIT_RESULT" "$TEST_RESULT"; do
+            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
+              echo "A required CI job did not pass."
+              exit 1
+            fi
+          done
+
+          echo "All required CI jobs passed or were skipped because no matching project changed."

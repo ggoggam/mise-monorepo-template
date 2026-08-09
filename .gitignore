@@ -1,0 +1,8 @@
+.DS_Store
+
+# Personal, machine-local mise overrides. mise loads *.local.toml unconditionally
+# (even under MISE_ENV=ci), so committing one would drag local tooling into CI.
+mise.local.toml
+*/mise.local.toml
+mise.local.lock
+*/mise.local.lock

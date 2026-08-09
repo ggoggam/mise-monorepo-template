@@ -1,0 +1,23 @@
+name: Pull Request Labeler
+
+# Labels each PR with the projects it touches, so the PR list reads like a
+# per-project changelog. Uses pull_request_target so PRs from forks can be
+# labeled — it therefore runs with the base repo's token and must never check
+# out or execute the PR's code.
+
+on:
+  pull_request_target:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/labeler@v6
+        with:
+          configuration-path: .github/labeler.yml
+          # Remove labels again when a revision stops touching that project.
+          sync-labels: true

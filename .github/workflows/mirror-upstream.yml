@@ -1,0 +1,68 @@
+name: Mirror to Upstream Repos
+
+# Pushes each project's subdirectory to its own standalone repo with `git subtree`,
+# so consumers can clone just the project while development happens in one place.
+# Only projects whose files changed on this push are mirrored.
+#
+# Requires a PAT with `Contents: Write` on every upstream repo, stored as the
+# MIRROR_PAT repository secret. Delete this workflow if you do not split projects
+# out into their own repos.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  detect:
+    name: Detect changed projects
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.projects.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/project-matrix
+        id: projects
+        with:
+          mode: mirror
+
+  mirror:
+    name: Mirror ${{ matrix.repo }}
+    needs: detect
+    if: needs.detect.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.detect.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # `git subtree split` walks the full history of the prefix.
+          fetch-depth: 0
+          # The PAT below authenticates the push; do not leave the default
+          # GITHUB_TOKEN configured as a credential helper for other remotes.
+          persist-credentials: false
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Push subtree
+        env:
+          PAT: ${{ secrets.MIRROR_PAT }}
+          REPO: ${{ matrix.repo }}
+          PREFIX: ${{ matrix.path }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          git remote add "$REPO" "https://x-access-token:${PAT}@github.com/${OWNER}/${REPO}.git"
+          # Fetch downstream history so `subtree split` can resolve git-subtree-split
+          # footers and graft onto the downstream head instead of rewriting it.
+          git fetch "$REPO" main
+          git subtree push --prefix="$PREFIX" "$REPO" main

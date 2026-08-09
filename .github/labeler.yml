@@ -1,0 +1,39 @@
+# Configuration for actions/labeler.
+# https://github.com/actions/labeler
+#
+# One entry per project, matching its directory. Keep this in sync with
+# .github/projects.json when you add a project, and create the label in the repo
+# (Issues -> Labels) — labeler does not create missing labels.
+
+hello-go:
+  - changed-files:
+      - any-glob-to-any-file: "hello-go/**"
+
+hello-rust:
+  - changed-files:
+      - any-glob-to-any-file: "hello-rust/**"
+
+repo-tooling:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/**"
+          - "mise.toml"
+          - "mise.lock"
+          - ".pre-commit-config.yaml"
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*.md"
+          - "**/*.mdx"
+          - "docs/**"
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/go.sum"
+          - "**/Cargo.lock"
+          - "**/package.json"
+          - "**/bun.lock"
+          - "**/pnpm-lock.yaml"
+          - "**/yarn.lock"

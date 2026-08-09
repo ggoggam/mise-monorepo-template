@@ -1,0 +1,50 @@
+# hello-go project config. Registered as a config_root in the workspace-root
+# mise.toml, which this file inherits — so `prek` and `jq` are already in scope
+# and only the Go toolchain is declared here. Nothing outside this directory
+# installs Go.
+
+[tools]
+go = "1.26"
+
+[tasks.build]
+description = "Build the binary"
+run = "go build -o bin/hello ."
+sources = ["**/*.go", "go.mod"]
+outputs = ["bin/hello"]
+
+[tasks.run]
+description = "Run the program"
+run = "go run ."
+
+[tasks.test]
+description = "Run the test suite"
+run = "go test -race ./..."
+
+[tasks.fmt]
+description = "Format Go code"
+run = "go fmt ./..."
+
+[tasks."fmt:check"]
+description = "Fail if any Go file needs gofmt"
+run = '''
+files=$(gofmt -l .)
+if [ -n "$files" ]; then
+  echo "gofmt needed on:"
+  echo "$files"
+  exit 1
+fi
+'''
+
+[tasks.vet]
+description = "Run go vet"
+run = "go vet ./..."
+
+[tasks.check]
+description = "Full check suite"
+depends = ["fmt:check", "vet", "test"]
+
+# Every project defines this task under the same name — the CI workflow runs
+# `mise run pre-commit` in each changed project without knowing anything about it.
+[tasks."pre-commit"]
+description = "Run pre-commit checks via prek"
+run = "prek run --show-diff-on-failure --color=always --all-files --hook-stage=manual"

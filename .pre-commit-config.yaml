@@ -1,0 +1,40 @@
+# Hooks for the repo's own tooling — workflows, the catalog, the root config, docs.
+# Scoped with `files:` so it never touches project directories; each project runs
+# its own .pre-commit-config.yaml. That scope is an allowlist, so adding a project
+# needs no change here.
+#
+# Run with `mise run pre-commit` from the repo root.
+files: ^(\.github/|docs/|mise\.toml$|mise\.lock$|README\.md$|\.pre-commit-config\.yaml$)
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+
+  - repo: local
+    hooks:
+      # `mise x` installs actionlint on demand instead of declaring it in the root
+      # [tools] table — which is in scope for every project's CI job and would make
+      # all of them install a linter only this hook uses.
+      - id: actionlint
+        name: actionlint
+        entry: mise x actionlint@latest -- actionlint
+        language: system
+        pass_filenames: false
+        files: ^\.github/workflows/.*\.ya?ml$
+
+      # The catalog and the labeler config drift apart silently; this fails loudly.
+      - id: catalog-labels
+        name: every catalog project has a labeler entry
+        entry: .github/scripts/check-catalog.sh
+        language: system
+        pass_filenames: false
+        files: ^\.github/(projects\.json|labeler\.yml)$

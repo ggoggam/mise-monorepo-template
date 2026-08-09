@@ -1,0 +1,32 @@
+# Run by `mise run pre-commit` (which invokes prek, a fast pre-commit runner).
+# Each project keeps its own config so a Go change never triggers Rust hooks.
+# Install the git hook once with: prek install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+
+  # Language hooks call mise tasks rather than the toolchain directly, so the hook
+  # and CI run the identical command against the mise-pinned toolchain.
+  - repo: local
+    hooks:
+      - id: go-fmt
+        name: go format
+        entry: mise run fmt
+        language: system
+        pass_filenames: false
+        types: [go]
+
+      - id: go-vet
+        name: go vet
+        entry: mise run vet
+        language: system
+        pass_filenames: false
+        types: [go]
