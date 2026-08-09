@@ -4,7 +4,12 @@
 # project's CI job.
 
 [tools]
-rust = "latest"
+# mise installs Rust through rustup with the *minimal* profile, which ships neither
+# rustfmt nor clippy — a fresh CI runner fails `cargo fmt`/`cargo clippy` even though
+# a developer machine with a prior rustup install has them. Declare them here rather
+# than adding a `rustup component add` step to CI: the workflow stays language-agnostic,
+# and a local install and a CI install produce the same toolchain.
+rust = { version = "latest", components = ["rustfmt", "clippy"] }
 
 [tasks.build]
 description = "Build the crate (debug)"

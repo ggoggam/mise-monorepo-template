@@ -90,6 +90,20 @@ mise lock -p linux-x64,macos-arm64   # add every platform you build on
 Commit `notes-api/mise.lock`. CI runs `mise install --locked`, which fails on a tool
 with no entry for the runner's platform.
 
+A toolchain is more than a compiler, and the difference only shows up on a clean
+runner. mise installs Rust through rustup with the **minimal** profile, so `cargo fmt`
+and `cargo clippy` are missing in CI while working fine on a machine that already had
+rustup. Declare the extra pieces as tool options rather than patching CI:
+
+```toml
+[tools]
+rust = { version = "latest", components = ["rustfmt", "clippy"] }
+```
+
+The same rule applies elsewhere — a JDK for a Gradle build, a `node` for the
+node-shebang binaries a `bun run` script hands off to. If a task needs it, some
+config in that project must declare it. The workflow must stay language-agnostic.
+
 ## 6. Wire up the trimmings
 
 - `.github/labeler.yml`: add a `notes-api` entry, then **create the label in the
