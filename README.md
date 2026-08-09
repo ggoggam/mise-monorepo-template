@@ -20,16 +20,21 @@ mirrors each project to its own public repo. That is the whole system.
 │   ├── labeler.yml
 │   ├── projects.json             # the project catalog: one entry per project
 │   └── pull_request_template.md
-├── hello-go/                     # example project: own mise.toml + hooks
-│   ├── mise.toml
-│   └── .pre-commit-config.yaml
-├── hello-rust/                   # example project
-│   ├── mise.toml
-│   └── .pre-commit-config.yaml
+├── hello-go/                     # self-contained: go.mod is its own manifest
+├── hello-rust/                   # self-contained: Cargo.lock is its own
+├── hello-py/                     # uv workspace member — locked at the root
+├── hello-web/                    # pnpm workspace member — locked at the root
+├── pyproject.toml + uv.lock      # uv workspace root (one lock, one .venv)
+├── package.json + pnpm-lock.yaml # pnpm workspace root (one lock, one store)
+├── pnpm-workspace.yaml
 ├── docs/
 ├── .pre-commit-config.yaml       # hooks for the repo's own tooling only
+├── mise.dev.toml                 # local-only tools (MISE_ENV=dev)
 └── mise.toml                     # monorepo root: shared tools, subtree tasks
 ```
+
+Every project carries its own `mise.toml` and `.pre-commit-config.yaml`; the two
+workspace members add a `mise.ci.toml` holding CI-only policy.
 
 ## Quick start
 
@@ -38,23 +43,25 @@ git clone https://github.com/your-github-username/mise-monorepo-template.git
 cd mise-monorepo-template
 mise trust --all           # mise refuses to load untrusted configs
 mise install               # installs the shared root toolchain
-
-cd hello-go && mise install && mise run test
-cd ../hello-rust && mise install && mise run test
+mise run //...:test        # installs each project's toolchain, then tests it
 ```
 
-From the root, fan out across every project:
+Everything is addressed by selector — `//<project>:<task>` — and works from any
+directory in the repo. There is no `cd` step, which is what lets a workspace member
+resolve against a lockfile that lives at the root:
 
 ```sh
+mise run //hello-go:test         # one project's task
+mise run //hello-web:check       # fmt:check + lint + typecheck + test
 mise run //...:test              # every project that defines a `test` task
-mise run //...:check
-mise run //hello-go:test         # one project, from anywhere in the repo
 mise run --affected //...:test   # only projects touched since HEAD~1
 mise run projects                # print the catalog
 mise run pre-commit              # the repo's own tooling hooks (not the projects')
 ```
 
-Projects that do not define the task are skipped rather than failing.
+Projects that do not define the task are skipped rather than failing. CI runs the
+identical commands — `mise run "//hello-web:test"` — so a red job reproduces locally
+by copy-paste.
 
 ## How it works
 
@@ -65,15 +72,33 @@ project's `mise.toml` inherits the root's `[tools]`, so the root holds only what
 Nobody installs Rust to work on the Go service. `mise.lock` files pin exact
 versions and checksums per platform; CI keys its caches off them.
 
+**Tools are split by environment, not just by project.** mise loads
+`mise.<MISE_ENV>.toml` alongside each config, so a runner and a laptop get different
+sets: `mise.ci.toml` (CI sets `MISE_ENV=ci`) carries what only a runner needs plus
+CI-only policy — frozen lockfile installs, no interpreter downloads — while
+`mise.dev.toml` (opt in with `export MISE_ENV=dev`) carries watchers and other local
+conveniences that CI can never load. See
+[docs/tool-environments.md](docs/tool-environments.md).
+
+**Dependencies can be locked per project or per workspace.** `hello-go` and
+`hello-rust` own their manifests. `hello-py` and `hello-web` are members of a uv and
+a pnpm workspace whose single lockfile lives at the repo root — one resolution for
+every member, one `node_modules`, one `.venv`. That costs something real, and
+[docs/workspaces.md](docs/workspaces.md) is honest about it: change detection stops
+working until the root lock is declared in the project's `extraPaths`, and a member
+can no longer be mirrored out as a standalone repo.
+
 **One task vocabulary.** Every project defines `test`, `fmt`, `lint`, `check`, and
 `pre-commit` — implemented with its own native tooling. CI never learns what a
-project is written in; it runs `mise run pre-commit` and `mise run test` in the
-directories that changed. Adding a Kotlin project changes no workflow YAML.
+project is written in; it runs `mise run "//<project>:pre-commit"` and
+`mise run "//<project>:test"` for whatever changed. Adding a Kotlin project changes
+no workflow YAML.
 
 **One catalog.** `.github/projects.json` lists each project, the CI modes it opts
-into, its lockfile, and the paths to cache. The `project-matrix` composite action
-intersects that catalog with the files a push or PR touched and emits a
-`strategy.matrix.include` array per mode. Untouched projects produce no jobs at all.
+into, its lockfile, any shared paths it depends on, and the paths to cache. The
+`project-matrix` composite action intersects that catalog with the files a push or PR
+touched and emits a `strategy.matrix.include` array per mode. Untouched projects
+produce no jobs at all.
 
 **One place to break.** The catalog is the thing that silently rots — a `lockfile`
 pointing at a file that no longer exists produces a cache key that never invalidates,
@@ -85,8 +110,10 @@ a catalog entry whose directory, `mise.toml`, lockfile, labeler entry, or
 to its own upstream repo whenever `main` changes, so consumers can clone a single
 project while all development, review, and CI happen in one place.
 
-See [docs/architecture.md](docs/architecture.md) for the details, and
-[docs/adding-a-project.md](docs/adding-a-project.md) for the checklist.
+- [docs/architecture.md](docs/architecture.md) — how the four pieces fit together
+- [docs/adding-a-project.md](docs/adding-a-project.md) — the checklist
+- [docs/workspaces.md](docs/workspaces.md) — root-managed lockfiles and their cost
+- [docs/tool-environments.md](docs/tool-environments.md) — CI vs. dev vs. local tools
 
 ## Why not Bazel
 
@@ -120,7 +147,9 @@ and a single review surface without a build-system migration.
 
 ## Making it yours
 
-1. Rename or delete `hello-go/` and `hello-rust/`.
+1. Rename or delete the `hello-*` projects. Dropping the last member of a workspace
+   means deleting its root files too (`pnpm-workspace.yaml` + `package.json` +
+   `pnpm-lock.yaml`, or `pyproject.toml` + `uv.lock`).
 2. Update `[monorepo].config_roots` and `[vars].owner` in `mise.toml`.
 3. Rewrite `.github/projects.json`, `.github/labeler.yml`, and the PR template's
    project list.

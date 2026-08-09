@@ -4,14 +4,34 @@
 # One entry per project, matching its directory. Keep this in sync with
 # .github/projects.json when you add a project, and create the label in the repo
 # (Issues -> Labels) — labeler does not create missing labels.
+#
+# The workflow runs on pull_request_target, so labeler reads THIS FILE FROM THE BASE
+# BRANCH, not from the PR. The PR that introduces a project therefore does not get
+# its own new label — every PR after it does. That is a consequence of the event
+# needed to label PRs from forks safely, not a misconfiguration.
 
 hello-go:
   - changed-files:
       - any-glob-to-any-file: "hello-go/**"
 
+hello-py:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "hello-py/**"
+          - "uv.lock"
+          - "pyproject.toml"
+
 hello-rust:
   - changed-files:
       - any-glob-to-any-file: "hello-rust/**"
+
+hello-web:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "hello-web/**"
+          - "pnpm-lock.yaml"
+          - "pnpm-workspace.yaml"
+          - "package.json"
 
 repo-tooling:
   - changed-files:
@@ -19,6 +39,7 @@ repo-tooling:
           - ".github/**"
           - "mise.toml"
           - "mise.lock"
+          - "mise.dev.toml"
           - ".pre-commit-config.yaml"
 
 documentation:
@@ -33,7 +54,6 @@ dependencies:
       - any-glob-to-any-file:
           - "**/go.sum"
           - "**/Cargo.lock"
+          - "uv.lock"
+          - "pnpm-lock.yaml"
           - "**/package.json"
-          - "**/bun.lock"
-          - "**/pnpm-lock.yaml"
-          - "**/yarn.lock"

@@ -1,0 +1,19 @@
+# uv workspace root. This is a *virtual* root: it declares no [project] of its own,
+# it exists so that every member resolves against the single uv.lock next to this
+# file. See docs/workspaces.md.
+[tool.uv.workspace]
+members = ["hello-py"]
+
+[tool.ruff]
+# Shared lint/format configuration for every Python member. Ruff reads the nearest
+# pyproject.toml and inherits from this one, so style stays consistent across members.
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+# Workspace members are first-party even though they are installed like any other
+# distribution. Without this, ruff sorts `from hello_py import ...` in with PyPI
+# imports and every member's tests fight the import formatter.
+known-first-party = ["hello_py"]

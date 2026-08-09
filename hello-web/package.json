@@ -1,0 +1,24 @@
+{
+  "name": "hello-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/greet.ts",
+  "scripts": {
+    "build": "tsc --build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src",
+    "fmt": "prettier --write src",
+    "fmt:check": "prettier --check src"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.0",
+    "vitest": "^3.2.4"
+  }
+}

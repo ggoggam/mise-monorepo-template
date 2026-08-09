@@ -4,7 +4,13 @@ description: Build a project matrix from .github/projects.json and the changed f
 # Reads the project catalog, intersects it with the files this event touched, and
 # emits one strategy.matrix.include array per requested mode. A project appears in
 # a mode's matrix only when (a) it lists that mode in `modes` and (b) at least one
-# changed path is inside its directory. workflow_dispatch selects everything.
+# changed path is inside its directory OR matches one of its `extraPaths`.
+# workflow_dispatch selects everything.
+#
+# `extraPaths` exists for shared files that live outside a project directory but
+# still belong to its build — most importantly a workspace lockfile at the repo
+# root (pnpm-lock.yaml, uv.lock). Without it, a dependency bump would change no
+# file inside the project and its CI would never run.
 
 inputs:
   mode:
@@ -102,8 +108,17 @@ runs:
               def changed_paths:
                 $files | split("\n") | map(select(length > 0));
 
+              # A path belongs to a project if it is inside the project directory, or
+              # equals / sits under one of its extraPaths (a shared file or directory
+              # outside the project, such as a root workspace lockfile).
               def project_changed($project):
-                any(changed_paths[]; . == $project.path or startswith($project.path + "/"));
+                ($project.extraPaths // []) as $extra
+                | any(changed_paths[]; . as $changed
+                    | $changed == $project.path
+                      or ($changed | startswith($project.path + "/"))
+                      or any($extra[]; . as $e
+                          | $changed == $e or ($changed | startswith($e + "/")))
+                  );
 
               def matrix_for($mode):
                 map(select((.modes // []) | index($mode)))
@@ -112,7 +127,6 @@ runs:
                     project,
                     repo,
                     path,
-                    "working-directory": .path,
                     lockfile: (.lockfile // ""),
                     runner: (.runner // ""),
                     "cache-paths": ((.cachePaths[$mode] // []) | join("\n"))

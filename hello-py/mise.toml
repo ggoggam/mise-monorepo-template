@@ -1,0 +1,53 @@
+# hello-py project config. Registered as a config_root in the workspace-root
+# mise.toml, which this file inherits.
+#
+# Dependencies are NOT resolved here: hello-py is a member of the uv workspace
+# declared in the repo root's pyproject.toml, and the single uv.lock lives next to
+# it. uv walks up to find that root, so the tasks below run from this directory and
+# still resolve against the root lock — into one shared .venv at the repo root.
+
+[tools]
+python = "3.13"
+uv = "latest"
+
+[env]
+# Use the mise-pinned python instead of letting uv download its own. Without this
+# there are two pythons in play — the one mise installed and the one uv fetched —
+# and which one runs depends on resolution order. One source of truth.
+UV_PYTHON_PREFERENCE = "only-system"
+
+[tasks.sync]
+description = "Install workspace dependencies into the shared root .venv"
+# Not `--locked` here: locally, adding a dependency should be allowed to update the
+# lock. CI sets UV_LOCKED through mise.ci.toml instead, so a runner can never
+# quietly resolve something the lockfile does not describe.
+run = "uv sync --package hello-py"
+sources = ["pyproject.toml", "../uv.lock"]
+
+[tasks.test]
+description = "Run the test suite"
+depends = ["sync"]
+run = "uv run --package hello-py pytest"
+
+[tasks.lint]
+description = "Run ruff's linter"
+depends = ["sync"]
+run = "uv run --package hello-py ruff check ."
+
+[tasks.fmt]
+description = "Format with ruff"
+depends = ["sync"]
+run = "uv run --package hello-py ruff format ."
+
+[tasks."fmt:check"]
+description = "Check formatting with ruff"
+depends = ["sync"]
+run = "uv run --package hello-py ruff format --check ."
+
+[tasks.check]
+description = "Full check suite"
+depends = ["fmt:check", "lint", "test"]
+
+[tasks."pre-commit"]
+description = "Run pre-commit checks via prek"
+run = "prek run --show-diff-on-failure --color=always --all-files --hook-stage=manual"

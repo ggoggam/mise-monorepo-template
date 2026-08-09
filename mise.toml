@@ -10,7 +10,7 @@ monorepo_root = true
 # Register each project directory here. A directory with a mise.toml that is NOT
 # listed is just an ordinary nested config — it will not participate in
 # `mise run //...` or inherit this file's settings the same way.
-config_roots = ["hello-go", "hello-rust"]
+config_roots = ["hello-go", "hello-py", "hello-rust", "hello-web"]
 
 [settings]
 # Pin exact tool versions (and per-platform download URLs/checksums) in mise.lock
@@ -28,15 +28,27 @@ lockfile = true
 # (each project's `pre-commit` task runs it) and jq (the subtree tasks below read
 # the project catalog with it). Project-specific toolchains live in the project
 # that needs them, so each CI job installs only its own set and not the union:
-#   go   -> hello-go/mise.toml
-#   rust -> hello-rust/mise.toml
+#   go            -> hello-go/mise.toml
+#   python + uv   -> hello-py/mise.toml
+#   rust          -> hello-rust/mise.toml
+#   node + pnpm   -> hello-web/mise.toml
 #
-# Tools only a CI runner needs (a JDK, ruby, a node for a build step) belong in
-# <project>/mise.ci.toml, which mise loads only when MISE_ENV=ci — the CI workflow
-# sets that — so they stay out of local installs and production image builds.
-# Local-only tools go in mise.local.toml / <project>/mise.local.toml (gitignored;
-# mise loads *.local.toml unconditionally, even under MISE_ENV=ci, so committing
-# one would drag your local tooling into CI).
+# Tools and settings that apply to ONE environment go in a layer named for it: mise
+# loads `mise.<MISE_ENV>.toml` for whatever MISE_ENV holds.
+#
+#   <project>/mise.ci.toml   MISE_ENV=ci — set by .github/workflows/ci.yml. Tools a
+#                            runner needs and a developer does not (a JDK, a deploy
+#                            CLI), plus CI-only policy such as frozen-lockfile installs.
+#   mise.dev.toml            MISE_ENV=dev — opt in with `export MISE_ENV=dev`. Local
+#                            conveniences (watchers, REPLs). CI pins MISE_ENV=ci, so
+#                            this layer can never reach a runner.
+#   mise.local.toml          always, and gitignored — machine-specific overrides. It
+#                            loads even under MISE_ENV=ci, so committing one would
+#                            drag your local tooling into CI.
+#
+# MISE_ENV has to come from the environment. Setting it in [env] or [settings] here
+# does nothing: by the time mise reads this file it has already chosen which files
+# to load.
 [tools]
 prek = "latest"
 jq = "latest"

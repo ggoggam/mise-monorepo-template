@@ -1,0 +1,19 @@
+# Loaded only when MISE_ENV=ci, which .github/workflows/ci.yml sets. Never loaded
+# on a developer machine, so nothing here slows down or constrains local work.
+#
+# Add a [tools] table here for anything only a runner needs — a browser for e2e
+# tests, a deploy CLI — so developers never install it. Today this layer carries
+# only environment policy.
+
+[env]
+# A runner must build exactly what the lockfile describes. pnpm turns on
+# --frozen-lockfile when CI is set, which makes a package.json committed without its
+# lock update fail loudly instead of resolving something no developer has.
+#
+# GitHub's runners already export CI=true, so this is belt-and-braces there. It earns
+# its place elsewhere: a self-hosted runner that does not set it, and `MISE_ENV=ci
+# mise run //hello-web:test` locally, which is how you reproduce a red CI job.
+#
+# Note that pnpm 11 ignores the npm_config_* / NPM_CONFIG_* environment variables for
+# this setting — CI is the switch that actually works.
+CI = "true"

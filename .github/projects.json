@@ -4,20 +4,22 @@
     "path": "hello-go",
     "repo": "hello-go",
     "lockfile": "hello-go/go.mod",
-    "modes": [
-      "pre-commit",
-      "test"
-    ],
+    "modes": ["pre-commit", "test"],
     "cachePaths": {
-      "pre-commit": [
-        "~/.cache/prek",
-        "~/go/pkg/mod",
-        "~/.cache/go-build"
-      ],
-      "test": [
-        "~/go/pkg/mod",
-        "~/.cache/go-build"
-      ]
+      "pre-commit": ["~/.cache/prek", "~/go/pkg/mod", "~/.cache/go-build"],
+      "test": ["~/go/pkg/mod", "~/.cache/go-build"]
+    }
+  },
+  {
+    "project": "hello-py",
+    "path": "hello-py",
+    "repo": "hello-py",
+    "lockfile": "uv.lock",
+    "extraPaths": ["uv.lock", "pyproject.toml"],
+    "modes": ["pre-commit", "test"],
+    "cachePaths": {
+      "pre-commit": ["~/.cache/prek", "~/.cache/uv"],
+      "test": ["~/.cache/uv"]
     }
   },
   {
@@ -25,10 +27,7 @@
     "path": "hello-rust",
     "repo": "hello-rust",
     "lockfile": "hello-rust/Cargo.lock",
-    "modes": [
-      "pre-commit",
-      "test"
-    ],
+    "modes": ["pre-commit", "test"],
     "cachePaths": {
       "pre-commit": [
         "~/.cache/prek",
@@ -36,11 +35,19 @@
         "~/.cargo/git",
         "hello-rust/target"
       ],
-      "test": [
-        "~/.cargo/registry",
-        "~/.cargo/git",
-        "hello-rust/target"
-      ]
+      "test": ["~/.cargo/registry", "~/.cargo/git", "hello-rust/target"]
+    }
+  },
+  {
+    "project": "hello-web",
+    "path": "hello-web",
+    "repo": "hello-web",
+    "lockfile": "pnpm-lock.yaml",
+    "extraPaths": ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json"],
+    "modes": ["pre-commit", "test"],
+    "cachePaths": {
+      "pre-commit": ["~/.cache/prek", "~/.local/share/pnpm/store"],
+      "test": ["~/.local/share/pnpm/store"]
     }
   }
 ]

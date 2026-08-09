@@ -4,7 +4,12 @@
 # needs no change here.
 #
 # Run with `mise run pre-commit` from the repo root.
-files: ^(\.github/|docs/|mise\.toml$|mise\.lock$|README\.md$|\.pre-commit-config\.yaml$)
+#
+# The workspace manifests at the root (package.json, pnpm-workspace.yaml,
+# pyproject.toml) belong to no single project either, so they are checked here.
+# The generated lockfiles next to them are deliberately excluded — they are large,
+# machine-written, and reformatting them would fight the tool that owns them.
+files: ^(\.github/|docs/|mise\.(toml|lock|dev\.toml)$|README\.md$|\.pre-commit-config\.yaml$|package\.json$|pnpm-workspace\.yaml$|pyproject\.toml$)
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

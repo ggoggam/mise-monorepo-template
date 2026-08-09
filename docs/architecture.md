@@ -1,7 +1,9 @@
 # Architecture
 
 Four pieces, each independent enough to delete: the mise config tree, the project
-catalog, the CI matrix, and the subtree mirrors.
+catalog, the CI matrix, and the subtree mirrors. A fifth concern cuts across them —
+whether a project locks its own dependencies or shares a workspace lock at the repo
+root — which [workspaces.md](workspaces.md) covers on its own.
 
 ## 1. The mise config tree
 
@@ -20,12 +22,25 @@ Config layering, in load order:
 |---|---|---|
 | `mise.toml` (root) | always | tools every project uses; repo-wide tasks |
 | `<project>/mise.toml` | in that project | that project's toolchain and tasks |
-| `<project>/mise.ci.toml` | `MISE_ENV=ci` | CI-runner-only tools (a JDK, a node for a build step) |
+| `<project>/mise.ci.toml` | `MISE_ENV=ci` | CI-runner-only tools; CI-only policy |
+| `mise.dev.toml` | `MISE_ENV=dev` | local conveniences (watchers, REPLs) |
 | `<project>/mise.local.toml` | always, gitignored | personal overrides |
 
 `mise.ci.toml` matters more than it looks: tools needed only by a CI job stay out
 of local installs *and* out of production image builds. `mise.local.toml` is loaded
 unconditionally — including under `MISE_ENV=ci` — so never commit one.
+[docs/tool-environments.md](tool-environments.md) covers the full split, including
+why `MISE_ENV` cannot be set from inside a config.
+
+### Tasks are addressed, not entered
+
+`mise run "//<path>:<task>"` runs a task in its own config root from anywhere in the
+repo. CI uses this instead of `cd`-ing into the project, which matters for the
+workspace-based projects: pnpm and uv resolve against a lockfile at the repo root, so
+a job pinned to a subdirectory would be working against half a workspace.
+
+`//...` selects every config root; a project that does not define the task is skipped
+rather than failing.
 
 ### Lockfiles
 
@@ -65,12 +80,18 @@ build on.
 | Field | Meaning |
 |---|---|
 | `project` | matrix name; appears in job titles and cache keys |
-| `path` | directory, relative to the repo root; also the change-detection prefix |
+| `path` | directory, relative to the repo root. Doubles as the change-detection prefix and the mise selector (`//<path>:test`) |
 | `repo` | upstream repo name for subtree mirroring |
-| `lockfile` | hashed into the cache key — point at the real dependency lock (`go.sum`, `Cargo.lock`, `bun.lock`, `gradle/libs.versions.toml`) |
+| `lockfile` | hashed into the cache key — point at the real dependency lock (`go.sum`, `Cargo.lock`, or a workspace lock at the root such as `uv.lock`) |
+| `extraPaths` | optional; shared files outside the project that belong to its build. Required when `lockfile` sits outside `path` |
 | `modes` | which workflows this project opts into |
 | `runner` | optional; pins the project to a runner (e.g. `macos-latest` for an iOS build) |
 | `cachePaths` | per-mode cache paths |
+
+`extraPaths` is what makes a root-managed workspace lockfile safe: a dependency bump
+touches no file inside `hello-web/`, so without it the project whose dependencies
+just changed would build nothing. `check-catalog.sh` rejects a `lockfile` outside
+`path` that is missing from `extraPaths`.
 
 A mode is just a string the workflows agree on. Adding a `deploy` mode means adding
 it to a project's `modes` and reading `matrices.deploy` in a new workflow — the
@@ -84,13 +105,13 @@ action needs no change.
    first push reports an all-zero `before`, so it falls back to every tracked file;
    `workflow_dispatch`: everything),
 2. keeps catalog entries that list the requested mode **and** own at least one
-   changed path,
+   changed path — inside `path`, or matching an `extraPaths` entry,
 3. emits one `strategy.matrix.include` array per mode.
 
-`ci.yml` then runs two matrix jobs — `pre-commit` and `test` — each of which
-checks out, installs mise scoped to that project's directory, restores the
-project's caches, and runs the task. Nothing in the workflow knows any project's
-language.
+`ci.yml` then runs two matrix jobs — `pre-commit` and `test` — each of which checks
+out, installs mise scoped to that project's directory, restores the project's caches,
+and runs `mise run "//<path>:<task>"` from the repo root. Nothing in the workflow
+knows any project's language.
 
 A third job, `tooling`, runs unconditionally and covers what belongs to no project:
 workflow YAML (via actionlint), the catalog, the root config, docs. Its hooks live
@@ -161,3 +182,8 @@ of rewriting its history.
 
 Subtree, not submodule: the monorepo checkout is complete and buildable with no
 extra commands, and contributors never learn submodule mechanics.
+
+A workspace member cannot be mirrored as-is. `git subtree push` carries `hello-web/`
+and leaves `pnpm-lock.yaml` at the root behind, so the mirror would not build — which
+is why neither workspace member opts into `mirror` mode. Give the project its own
+lockfile, or publish it to a registry instead.

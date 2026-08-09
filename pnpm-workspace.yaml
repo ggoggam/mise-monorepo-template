@@ -1,0 +1,16 @@
+# pnpm workspace root. Members resolve their dependencies against the single
+# pnpm-lock.yaml next to this file — see docs/workspaces.md for why the lock lives
+# here and what that costs.
+packages:
+  - "hello-web"
+
+allowBuilds:
+  esbuild: true
+
+# Dependencies allowed to run install scripts. pnpm blocks them by default, which is
+# the right default — an install script runs arbitrary code from a transitive
+# dependency on every machine that installs. Allowing one is a security decision, so
+# it belongs to the workspace as a whole rather than to whichever member happened to
+# pull the package in first.
+onlyBuiltDependencies:
+  - esbuild
