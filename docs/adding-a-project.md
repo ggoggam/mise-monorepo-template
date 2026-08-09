@@ -117,7 +117,9 @@ config in that project must declare it. The workflow must stay language-agnostic
 ## 6. Wire up the trimmings
 
 - `.github/labeler.yml`: add a `notes-api` entry, then **create the label in the
-  repo** — labeler does not create missing labels.
+  repo** — labeler does not create missing labels. The PR that adds the entry will
+  not carry the new label itself: the workflow runs on `pull_request_target`, which
+  reads the config from the base branch. Every PR after the merge labels correctly.
 - `.github/pull_request_template.md`: add it to the Affected Projects list.
 - If mirroring: create the upstream repo, then
 
